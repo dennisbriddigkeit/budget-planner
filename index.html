@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budget Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0f0f0f; --surface:#171717; --surface2:#1f1f1f;
+  --border:#2a2a2a; --border-h:#3a3a3a;
+  --text:#e8e8e8; --muted:#666; --dim:#999;
+  --accent:#c8f060; --accent-dim:rgba(200,240,96,.12); --accent-b:rgba(200,240,96,.25);
+  --red:#ff5f5f; --red-dim:rgba(255,95,95,.1);
+  --green:#60d060; --green-dim:rgba(96,208,96,.1);
+  --warn:#f0a060;
+  --r:6px; --mono:'DM Mono',monospace; --sans:'DM Sans',sans-serif;
+}
+html { font-size:14px; }
+body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; }
+.page { max-width:960px; margin:0 auto; padding:48px 24px 80px; }
+
+header { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:40px; padding-bottom:24px; border-bottom:1px solid var(--border); }
+.header-left h1 { font-family:var(--mono); font-size:22px; font-weight:400; letter-spacing:-.5px; }
+.header-left p { font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:4px; }
+.summary { text-align:right; font-family:var(--mono); }
+.summary-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+.summary-amount { font-size:28px; font-weight:300; color:var(--accent); letter-spacing:-1px; }
+.summary-amount .cur { font-size:14px; color:var(--muted); }
+.summary-sub { font-size:11px; color:var(--muted); margin-top:2px; }
+
+.month-bar { font-family:var(--mono); font-size:11px; color:var(--muted); margin-bottom:24px; display:flex; align-items:center; gap:8px; }
+.month-bar::before { content:''; width:6px; height:6px; background:var(--accent); border-radius:50%; display:inline-block; }
+
+.categories { display:flex; flex-direction:column; gap:16px; }
+
+.category { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); overflow:hidden; transition:border-color .15s; animation:fadeIn .18s ease both; }
+.category:hover { border-color:var(--border-h); }
+@keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
+
+.cat-header { display:grid; grid-template-columns:18px 1fr auto auto; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; user-select:none; }
+.cat-header:hover { background:rgba(255,255,255,.02); }
+.chevron { color:var(--muted); transition:transform .2s; }
+.category.open .chevron { transform:rotate(90deg); }
+.cat-name { font-family:var(--mono); font-size:13px; font-weight:500; }
+.cat-stats { font-family:var(--mono); font-size:11px; color:var(--muted); text-align:right; line-height:1.6; }
+.cat-mo { font-size:13px; color:var(--accent); }
+.cat-actions { display:flex; gap:4px; opacity:0; transition:opacity .15s; }
+.category:hover .cat-actions { opacity:1; }
+
+.targets-panel { display:none; border-top:1px solid var(--border); }
+.category.open .targets-panel { display:block; }
+
+.targets-table { width:100%; border-collapse:collapse; }
+.targets-table th { padding:8px 16px; font-family:var(--mono); font-size:10px; font-weight:400; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); text-align:left; background:var(--surface2); border-bottom:1px solid var(--border); }
+th.r { text-align:right; }
+.targets-table td { padding:10px 16px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.tr-data:last-child td { border-bottom:none; }
+.tr-data:hover td { background:rgba(255,255,255,.015); }
+
+.t-name { font-size:13px; }
+.t-due { font-family:var(--mono); font-size:11px; color:var(--dim); white-space:nowrap; }
+.t-due-sub { font-size:10px; color:var(--muted); margin-top:2px; }
+.due-cell { display:inline-block; padding:2px 4px; margin:-2px -4px; border-radius:3px; transition:background .12s; }
+.due-cell:hover { background:var(--surface2); }
+.t-due.overdue { color:var(--red); }
+.t-due.overdue .t-due-sub { color:var(--red); opacity:.7; }
+.t-due.soon { color:var(--warn); }
+.mono-r { font-family:var(--mono); font-size:13px; text-align:right; white-space:nowrap; }
+
+.prog-wrap { min-width:80px; }
+.prog-pct { font-family:var(--mono); font-size:10px; color:var(--muted); margin-bottom:3px; }
+.prog-track { height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+.prog-fill { height:100%; border-radius:2px; background:var(--accent); transition:width .35s ease; }
+.prog-fill.funded { background:var(--green); }
+.prog-fill.overdue { background:var(--red); }
+
+.badge { display:inline-block; padding:2px 7px; border-radius:3px; font-family:var(--mono); font-size:10px; font-weight:500; text-transform:uppercase; letter-spacing:.5px; }
+.badge.Active   { background:var(--accent-dim); color:var(--accent); border:1px solid var(--accent-b); }
+.badge.Funded   { background:var(--green-dim);  color:var(--green);  border:1px solid rgba(96,208,96,.2); }
+.badge.Archived { background:var(--surface2);   color:var(--muted);  border:1px solid var(--border); }
+
+.mv { font-family:var(--mono); font-size:13px; font-weight:500; text-align:right; white-space:nowrap; }
+.mv.active  { color:var(--accent); }
+.mv.funded  { color:var(--green); font-size:11px; }
+.mv.nodate,.mv.archived { color:var(--muted); font-size:11px; }
+.mv.overdue { color:var(--red); }
+
+.row-actions { display:flex; gap:4px; justify-content:flex-end; opacity:0; transition:opacity .15s; }
+.tr-data:hover .row-actions { opacity:1; }
+
+.tr-edit td { padding:10px 16px; background:var(--surface2); border-bottom:1px solid var(--border); }
+.edit-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.edit-form input,.edit-form select { background:var(--bg); border:1px solid var(--border); border-radius:var(--r); color:var(--text); padding:5px 9px; font-family:var(--mono); font-size:12px; outline:none; transition:border-color .15s; }
+.edit-form input:focus,.edit-form select:focus { border-color:var(--accent); }
+.edit-form select option { background:var(--surface2); }
+.edit-form input[name=name]   { width:160px; }
+.edit-form input[name=amount] { width:88px; }
+.edit-form input[name=funded] { width:88px; }
+.due-btn { font-size:11px; min-width:100px; justify-content:flex-start; color:var(--dim); }
+.due-btn:hover { color:var(--text); }
+.edit-form select[name=status]{ width:100px; }
+
+.panel-footer { padding:10px 16px; border-top:1px solid var(--border); background:var(--surface2); }
+
+.add-cat-bar { display:flex; gap:10px; margin-top:16px; align-items:center; }
+.add-cat-bar input { flex:1; background:var(--surface); border:1px solid var(--border); border-radius:var(--r); color:var(--text); padding:9px 12px; font-family:var(--mono); font-size:13px; outline:none; transition:border-color .15s; }
+.add-cat-bar input:focus { border-color:var(--accent); }
+.add-cat-bar input::placeholder { color:var(--muted); }
+
+.btn { display:inline-flex; align-items:center; gap:5px; padding:5px 12px; border-radius:var(--r); border:1px solid var(--border); background:var(--surface2); color:var(--dim); font-family:var(--mono); font-size:11px; cursor:pointer; transition:all .15s; white-space:nowrap; line-height:1; }
+.btn:hover { border-color:var(--border-h); color:var(--text); background:var(--surface); }
+.btn.accent { background:var(--accent-dim); border-color:var(--accent-b); color:var(--accent); }
+.btn.accent:hover { background:rgba(200,240,96,.2); border-color:var(--accent); }
+.btn.ghost { border:none; background:transparent; padding:4px 6px; }
+.btn.ghost:hover { background:var(--surface2); color:var(--text); }
+.btn.ghost.del:hover { background:var(--red-dim); color:var(--red); }
+
+.empty { padding:28px; text-align:center; font-family:var(--mono); font-size:11px; color:var(--muted); }
+.empty-page { padding:64px 24px; text-align:center; }
+.empty-page .glyph { font-size:36px; opacity:.2; margin-bottom:10px; }
+.empty-page p { font-family:var(--mono); font-size:12px; color:var(--muted); }
+
+/* ── CUSTOM MONTH PICKER ── */
+.mp-popup {
+  position:fixed; z-index:9999;
+  background:var(--surface); border:1px solid var(--border-h);
+  border-radius:var(--r); box-shadow:0 8px 32px rgba(0,0,0,.5);
+  width:220px; padding:12px;
+  font-family:var(--mono);
+}
+.mp-header {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:10px;
+}
+.mp-year {
+  font-size:13px; font-weight:500; color:var(--text);
+}
+.mp-nav {
+  background:none; border:none; color:var(--muted); cursor:pointer;
+  padding:2px 6px; border-radius:3px; font-size:14px; line-height:1;
+  transition:color .12s, background .12s;
+}
+.mp-nav:hover { color:var(--text); background:var(--surface2); }
+.mp-grid {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:4px;
+}
+.mp-month {
+  background:none; border:1px solid transparent; border-radius:4px;
+  color:var(--dim); font-family:var(--mono); font-size:11px;
+  padding:6px 4px; cursor:pointer; text-align:center;
+  transition:all .12s;
+}
+.mp-month:hover { background:var(--surface2); color:var(--text); border-color:var(--border-h); }
+.mp-month.selected { background:var(--accent-dim); color:var(--accent); border-color:var(--accent-b); }
+.mp-month.past { opacity:.4; }
+.mp-clear {
+  margin-top:10px; width:100%; padding:5px;
+  background:none; border:1px solid var(--border); border-radius:4px;
+  color:var(--muted); font-family:var(--mono); font-size:10px;
+  cursor:pointer; transition:all .12s;
+}
+.mp-clear:hover { border-color:var(--red); color:var(--red); background:var(--red-dim); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="header-left">
+      <h1>budget planner</h1>
+      <p id="header-sub">— categories · targets</p>
+    </div>
+    <div class="summary">
+      <div class="summary-label">Monthly total</div>
+      <div class="summary-amount"><span class="cur">€</span><span id="grand-total">0</span></div>
+      <div class="summary-sub" id="summary-sub"></div>
+    </div>
+  </header>
+
+  <div class="month-bar" id="month-bar"></div>
+  <div class="categories" id="cats"></div>
+
+  <div class="add-cat-bar">
+    <input type="text" id="new-cat-input" placeholder="New category…" />
+    <button class="btn accent" onclick="addCategory()">
+      <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      Add category
+    </button>
+  </div>
+</div>
+
+<script>
+const STORE_KEY = 'budgetplanner_v1';
+function load() { try { const r=localStorage.getItem(STORE_KEY); return r?JSON.parse(r):{categories:[],targets:[]}; } catch{return{categories:[],targets:[]};} }
+function save(s) { localStorage.setItem(STORE_KEY,JSON.stringify(s)); }
+let state = load();
+function newId() { return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+
+function monthsUntil(d) {
+  if(!d) return null;
+  const now=new Date();
+  const parts=d.slice(0,7).split('-');
+  const dueYear=parseInt(parts[0]), dueMon=parseInt(parts[1])-1;
+  return (dueYear-now.getFullYear())*12+(dueMon-now.getMonth());
+}
+function monthlyNeeded(t) {
+  if(t.status!=='Active') return 0;
+  const rem=(t.amount||0)-(t.funded||0); if(rem<=0) return 0;
+  const m=monthsUntil(t.due); if(m===null) return 0;
+  if(m<0) return rem; // overdue: full amount due now
+  return rem/(m+1);   // include current month as a saving month
+}
+function catMonthly(cid) { return state.targets.filter(t=>t.catId===cid).reduce((s,t)=>s+monthlyNeeded(t),0); }
+function grandTotal()    { return state.categories.reduce((s,c)=>s+catMonthly(c.id),0); }
+
+function render() {
+  const open=new Set([...document.querySelectorAll('.category.open')].map(el=>el.dataset.id));
+  const c=document.getElementById('cats');
+  if(!state.categories.length) {
+    c.innerHTML=`<div class="empty-page"><div class="glyph">◎</div><p>No categories yet — add one below.</p></div>`;
+  } else {
+    c.innerHTML=state.categories.map(cat=>renderCat(cat,open.has(cat.id))).join('');
+  }
+  document.getElementById('grand-total').textContent=fmt(grandTotal());
+  const act=state.targets.filter(t=>t.status==='Active').length;
+  const fun=state.targets.filter(t=>t.status==='Funded').length;
+  document.getElementById('summary-sub').textContent=`${act} active · ${fun} funded`;
+  document.getElementById('header-sub').textContent=
+    `${state.categories.length} categor${state.categories.length===1?'y':'ies'} · ${state.targets.length} target${state.targets.length===1?'':'s'}`;
+}
+
+function renderCat(cat,isOpen) {
+  const ts=state.targets.filter(t=>t.catId===cat.id);
+  const mo=catMonthly(cat.id), act=ts.filter(t=>t.status==='Active').length;
+  return `
+<div class="category${isOpen?' open':''}" data-id="${cat.id}">
+  <div class="cat-header" onclick="toggleCat('${cat.id}')">
+    <svg class="chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg>
+    <span class="cat-name">${esc(cat.name)}</span>
+    <div class="cat-stats">
+      <div class="cat-mo">${mo>0?'€'+fmt(mo)+'/mo':''}</div>
+      <div>${act} active${ts.length!==act?' / '+ts.length+' total':''}</div>
+    </div>
+    <div class="cat-actions">
+      <button class="btn ghost del" onclick="event.stopPropagation();deleteCat('${cat.id}')" title="Delete">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="targets-panel">
+    ${ts.length?`<table class="targets-table"><thead><tr>
+      <th>Target</th><th>Due date</th><th class="r">Goal</th><th class="r">Funded</th>
+      <th>Progress</th><th>Status</th><th class="r">Monthly</th><th></th>
+    </tr></thead><tbody>${ts.map(renderRow).join('')}</tbody></table>`
+    :`<div class="empty">No targets yet</div>`}
+    <div class="panel-footer">
+      <button class="btn" onclick="showAdd('${cat.id}')">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        Add target
+      </button>
+    </div>
+  </div>
+</div>`;
+}
+
+function renderRow(t) {
+  const m=monthsUntil(t.due), amt=t.amount||0, fund=t.funded||0;
+  const pct=amt>0?Math.min(100,Math.round(fund/amt*100)):0;
+  const mo=monthlyNeeded(t), ov=m!==null&&m<0, soon=m!==null&&m<=2&&m>=0;
+  let dueLbl='—', dueSub='';
+  if(t.due){
+    const [dy,dm]=t.due.slice(0,7).split('-');
+    dueLbl=new Date(parseInt(dy),parseInt(dm)-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
+    dueSub=m===null?'':m<0?`${Math.abs(m)}mo overdue`:m===0?'this month':`${m}mo left`;
+  }
+  const dueCls=ov?' overdue':soon?' soon':'';
+  let mvHtml;
+  if(t.status==='Funded')        mvHtml=`<div class="mv funded">✓ funded</div>`;
+  else if(t.status==='Archived') mvHtml=`<div class="mv archived">—</div>`;
+  else if(!t.due)                mvHtml=`<div class="mv nodate">no date</div>`;
+  else                           mvHtml=`<div class="mv ${ov?'overdue':'active'}">€${fmt(mo)}</div>`;
+  const fc=t.status==='Funded'?'funded':ov?'overdue':'';
+  return `
+<tr class="tr-data" data-id="${t.id}">
+  <td><span class="t-name">${esc(t.name)}</span></td>
+  <td>
+    <div class="due-cell${dueCls}" onclick="openMonthPicker(event,'${t.id}')" title="Click to change month" style="cursor:pointer">
+      <div class="t-due${dueCls}">${dueLbl}</div>
+      ${dueSub?`<div class="t-due-sub">${dueSub}</div>`:''}
+    </div>
+  </td>
+  <td class="mono-r">€${fmt(amt)}</td>
+  <td class="mono-r">€${fmt(fund)}</td>
+  <td><div class="prog-wrap"><div class="prog-pct">${pct}%</div>
+    <div class="prog-track"><div class="prog-fill${fc?' '+fc:''}" style="width:${pct}%"></div></div></div></td>
+  <td><span class="badge ${esc(t.status||'Active')}">${esc(t.status||'Active')}</span></td>
+  <td>${mvHtml}</td>
+  <td><div class="row-actions">
+    <button class="btn ghost" onclick="showEdit('${t.id}')" title="Edit">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 1.5l2 2-7 7H1.5v-2l7-7z"/></svg>
+    </button>
+    <button class="btn ghost del" onclick="deleteTarget('${t.id}')" title="Delete">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>
+    </button>
+  </div></td>
+</tr>`;
+}
+
+function formHtml(t) {
+  const s=t?t.status:'Active';
+  return `<div class="edit-form">
+    <input name="name"   type="text"   placeholder="Target name" value="${t?esc(t.name):''}">
+    <input name="amount" type="number" placeholder="Goal €"      value="${t?t.amount||'':''}" min="0" step="0.01">
+    <input name="funded" type="number" placeholder="Funded €"    value="${t?t.funded||'':''}" min="0" step="0.01">
+    <button type="button" class="btn due-btn" id="due-btn-${t?t.id:'new'}" onclick="openFormPicker(event,this)" data-value="${t?t.due||'':''}">${t&&t.due?fmtDueLabel(t.due):'Pick month'}</button>
+    <input type="hidden" name="due" value="${t?t.due||'':''}">
+    <select name="status">
+      <option${s==='Active'?' selected':''}>Active</option>
+      <option${s==='Funded'?' selected':''}>Funded</option>
+      <option${s==='Archived'?' selected':''}>Archived</option>
+    </select>
+    <button class="btn accent" onclick="commit('${t?t.id:''}',this)">Save</button>
+    <button class="btn" onclick="cancelEdit(this)">Cancel</button>
+    ${t?`<button class="btn ghost del" onclick="confirmDelete('${t.id}',this)" title="Delete target">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1.5 3h9M4.5 3V2h3v1M3 3l.75 7.5h4.5L9 3"/>
+      </svg>
+    </button>`:''}
+  </div>`;
+}
+
+function showAdd(catId) {
+  clearEdits();
+  const catEl=document.querySelector(`.category[data-id="${catId}"]`); if(!catEl) return;
+  catEl.classList.add('open');
+  const tbody=catEl.querySelector('tbody'), footer=catEl.querySelector('.panel-footer');
+  const tr=document.createElement('tr'); tr.className='tr-edit'; tr.dataset.catId=catId;
+  tr.innerHTML=`<td colspan="8">${formHtml(null)}</td>`;
+  if(tbody){tbody.appendChild(tr);}
+  else{
+    const tbl=document.createElement('table'); tbl.className='targets-table';
+    const tb=document.createElement('tbody'); tbl.appendChild(tb);
+    catEl.querySelector('.targets-panel').insertBefore(tbl,footer);
+    tb.appendChild(tr);
+  }
+  tr.querySelector('[name=name]').focus();
+}
+
+function showEdit(tid) {
+  clearEdits();
+  const t=state.targets.find(x=>x.id===tid); if(!t) return;
+  const row=document.querySelector(`.tr-data[data-id="${tid}"]`); if(!row) return;
+  // Replace the data row with an edit row in-place
+  const tr=document.createElement('tr'); tr.className='tr-edit'; tr.dataset.catId=t.catId; tr.dataset.editId=tid;
+  tr.innerHTML=`<td colspan="8">${formHtml(t)}</td>`;
+  row.replaceWith(tr);
+  tr.querySelector('[name=name]').focus();
+}
+
+function commit(existingId,btn) {
+  const form=btn.closest('.edit-form'), tr=btn.closest('.tr-edit'), catId=tr.dataset.catId;
+  const name  =form.querySelector('[name=name]').value.trim();
+  const amount=parseFloat(form.querySelector('[name=amount]').value)||0;
+  const funded=parseFloat(form.querySelector('[name=funded]').value)||0;
+  const due   =form.querySelector('[name=due]').value||null;
+  const status=form.querySelector('[name=status]').value;
+  if(!name){form.querySelector('[name=name]').focus();return;}
+  if(existingId){const i=state.targets.findIndex(t=>t.id===existingId);if(i>-1)state.targets[i]={id:existingId,catId,name,amount,funded,due,status};}
+  else{state.targets.push({id:newId(),catId,name,amount,funded,due,status});}
+  save(state); render();
+  requestAnimationFrame(()=>{const el=document.querySelector(`.category[data-id="${catId}"]`);if(el)el.classList.add('open');});
+}
+
+function cancelEdit(btn) {
+  const tr = btn.closest('.tr-edit');
+  const tid = tr.dataset.editId;
+  if (tid) {
+    // restore the original row
+    const t = state.targets.find(x => x.id === tid);
+    if (t) {
+      const newRow = document.createElement('tr');
+      newRow.outerHTML; // dummy
+      const tmp = document.createElement('tbody');
+      tmp.innerHTML = renderRow(t);
+      tr.replaceWith(tmp.firstElementChild);
+      return;
+    }
+  }
+  tr.remove();
+}
+
+function confirmDelete(tid, btn) {
+  const t = state.targets.find(x => x.id === tid);
+  if (!confirm(`Delete "${t ? t.name : 'this target'}"?`)) return;
+  const catId = t ? t.catId : null;
+  state.targets = state.targets.filter(x => x.id !== tid);
+  save(state); render();
+  if (catId) requestAnimationFrame(() => {
+    const el = document.querySelector(`.category[data-id="${catId}"]`);
+    if (el) el.classList.add('open');
+  });
+}
+
+function clearEdits() { document.querySelectorAll('.tr-edit').forEach(r=>r.remove()); }
+
+function addCategory() {
+  const inp=document.getElementById('new-cat-input'), name=inp.value.trim();
+  if(!name){inp.focus();return;}
+  state.categories.push({id:newId(),name}); inp.value=''; save(state); render();
+  requestAnimationFrame(()=>{const els=document.querySelectorAll('.category');if(els.length)els[els.length-1].classList.add('open');});
+}
+
+function deleteCat(catId) {
+  const cat=state.categories.find(c=>c.id===catId);
+  const n=state.targets.filter(t=>t.catId===catId).length;
+  if(!confirm(`Delete "${cat.name}"${n?` and its ${n} target${n>1?'s':''}`:``}?`))return;
+  state.categories=state.categories.filter(c=>c.id!==catId);
+  state.targets=state.targets.filter(t=>t.catId!==catId);
+  save(state); render();
+}
+
+function deleteTarget(tid) {
+  const t=state.targets.find(x=>x.id===tid);
+  if(!confirm(`Delete "${t?t.name:'this target'}"?`))return;
+  const catId=t?t.catId:null;
+  state.targets=state.targets.filter(x=>x.id!==tid);
+  save(state); render();
+  if(catId)requestAnimationFrame(()=>{const el=document.querySelector(`.category[data-id="${catId}"]`);if(el)el.classList.add('open');});
+}
+
+function toggleCat(id) { const el=document.querySelector(`.category[data-id="${id}"]`); if(el)el.classList.toggle('open'); }
+function fmt(n) { return Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:0}); }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ── CUSTOM MONTH PICKER ─────────────────────────────────────────────
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let mpState = null; // { year, callback, anchor, currentValue }
+
+function fmtDueLabel(val) {
+  if (!val) return 'Pick month';
+  const [y, m] = val.split('-');
+  return MONTHS[parseInt(m)-1] + ' ' + y;
+}
+
+function openMonthPicker(e, tid) {
+  e.stopPropagation();
+  const t = state.targets.find(x => x.id === tid);
+  const currentVal = t ? (t.due || null) : null;
+  const anchor = e.currentTarget;
+  showPicker(anchor, currentVal, (val) => {
+    const idx = state.targets.findIndex(x => x.id === tid);
+    if (idx === -1) return;
+    state.targets[idx].due = val;
+    save(state);
+    const catId = state.targets[idx].catId;
+    render();
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`.category[data-id="${catId}"]`);
+      if (el) el.classList.add('open');
+    });
+  });
+}
+
+function openFormPicker(e, btn) {
+  e.stopPropagation();
+  const hiddenInput = btn.nextElementSibling;
+  const currentVal = hiddenInput.value || null;
+  showPicker(btn, currentVal, (val) => {
+    hiddenInput.value = val || '';
+    btn.textContent = val ? fmtDueLabel(val) : 'Pick month';
+    btn.dataset.value = val || '';
+  });
+}
+
+function showPicker(anchor, currentVal, onSelect) {
+  closePicker();
+  const now = new Date();
+  const initYear = currentVal ? parseInt(currentVal.split('-')[0]) : now.getFullYear();
+  mpState = { year: initYear, callback: onSelect, currentValue: currentVal };
+
+  const popup = document.createElement('div');
+  popup.className = 'mp-popup';
+  popup.id = 'mp-popup';
+  popup.onclick = e => e.stopPropagation();
+
+  document.body.appendChild(popup);
+  renderPicker(popup, currentVal);
+
+  // Position near anchor
+  const rect = anchor.getBoundingClientRect();
+  const pw = 220, ph = 200;
+  let left = rect.left, top = rect.bottom + 6;
+  if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8;
+  if (top + ph > window.innerHeight - 8) top = rect.top - ph - 6;
+  popup.style.left = left + 'px';
+  popup.style.top  = top + 'px';
+
+  setTimeout(() => document.addEventListener('click', closePicker, {once:true}), 0);
+}
+
+function renderPicker(popup, currentVal) {
+  const now = new Date();
+  const selYear  = currentVal ? parseInt(currentVal.split('-')[0]) : null;
+  const selMonth = currentVal ? parseInt(currentVal.split('-')[1]) : null;
+
+  popup.innerHTML = `
+    <div class="mp-header">
+      <button class="mp-nav" onclick="mpStep(-1)">&#8249;</button>
+      <span class="mp-year">${mpState.year}</span>
+      <button class="mp-nav" onclick="mpStep(1)">&#8250;</button>
+    </div>
+    <div class="mp-grid">
+      ${MONTHS.map((mo, i) => {
+        const isPast = mpState.year < now.getFullYear() || (mpState.year === now.getFullYear() && i < now.getMonth());
+        const isSel  = mpState.year === selYear && (i+1) === selMonth;
+        return `<button class="mp-month${isSel?' selected':''}${isPast?' past':''}"
+          onclick="mpPick(${i+1})">${mo}</button>`;
+      }).join('')}
+    </div>
+    <button class="mp-clear" onclick="mpPick(null)">Clear date</button>`;
+}
+
+function mpStep(dir) {
+  mpState.year += dir;
+  const popup = document.getElementById('mp-popup');
+  if (popup) renderPicker(popup, mpState.currentValue);
+}
+
+function mpPick(month) {
+  const val = month ? `${mpState.year}-${String(month).padStart(2,'0')}` : null;
+  if (mpState.callback) mpState.callback(val);
+  closePicker();
+}
+
+function closePicker() {
+  const popup = document.getElementById('mp-popup');
+  if (popup) popup.remove();
+  mpState = null;
+  document.removeEventListener('click', closePicker);
+}
+
+(function init(){
+  document.getElementById('month-bar').textContent=
+    'Planning from '+new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  document.getElementById('new-cat-input').addEventListener('keydown',e=>{if(e.key==='Enter')addCategory();});
+  render();
+})();
+</script>
+</body>
+</html>
